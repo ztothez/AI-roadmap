@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Route — Roosa's AI Routing System</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    /* Tweak-driven adjustments */
+    [data-italic-titles="off"] .page-title em { font-style: normal; }
+    [data-show-route-ids="off"] .row > :nth-child(5) { visibility: hidden; }
+    [data-table-stripes="on"] .row:nth-of-type(even) { background: var(--bg-2); }
+  </style>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+</head>
+<body data-screen-label="Route App">
+  <div id="root"></div>
+
+  <script type="text/babel" src="data.jsx"></script>
+  <script type="text/babel" src="shell.jsx"></script>
+  <script type="text/babel" src="views-1.jsx"></script>
+  <script type="text/babel" src="views-2.jsx"></script>
+  <script type="text/babel" src="tweaks-panel.jsx"></script>
+  <script type="text/babel" src="tweaks.jsx"></script>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    function App() {
+      const [view, setView] = useState('dashboard');
+      const [theme, setTheme] = useState(() => {
+        try { return localStorage.getItem('route-theme') || 'light'; } catch (e) { return 'light'; }
+      });
+      const [search, setSearch] = useState('');
+
+      useEffect(() => {
+        document.documentElement.dataset.theme = theme;
+        try { localStorage.setItem('route-theme', theme); } catch(e){}
+      }, [theme]);
+
+      // Keyboard shortcuts
+      useEffect(() => {
+        const onKey = (e) => {
+          if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+          const map = { d:'dashboard', r:'routing', w:'wizard', i:'insights', p:'plan', s:'settings' };
+          const k = e.key.toLowerCase();
+          if (map[k]) setView(map[k]);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
+
+      // Global tweaks state for Settings page (mirrors what Tweaks panel does)
+      const [tweaks, setTweaks] = useState({ compact: false, showNotes: true });
+
+      let content;
+      if (view === 'dashboard') content = <Dashboard goTo={setView} />;
+      else if (view === 'routing') content = <RoutingTable search={search} setSearch={setSearch} />;
+      else if (view === 'wizard') content = <Wizard />;
+      else if (view === 'insights') content = <Insights />;
+      else if (view === 'plan') content = <Plan />;
+      else if (view === 'settings') content = <Settings tweaks={tweaks} setTweaks={setTweaks} theme={theme} setTheme={setTheme} />;
+
+      return (
+        <>
+          <div className="app">
+            <Sidebar view={view} setView={setView} />
+            <div className="main">
+              <Topbar view={view} theme={theme} setTheme={setTheme} search={search} setSearch={setSearch} />
+              <div className="content" data-screen-label={`Route · ${view}`}>
+                {content}
+              </div>
+            </div>
+          </div>
+          <RouteTweaks />
+        </>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
