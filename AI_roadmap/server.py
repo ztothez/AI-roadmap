@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT.parent))
 
 from saas_runtime import EnterpriseHTTPMixin, build_settings, display_host  # noqa: E402
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+TOGETHER_URL = "https://api.together.ai/v1/chat/completions"
 OWNERS = [owner for owner in json.loads((ROOT / "owners.json").read_text()) if "category" in owner]
 SETTINGS = build_settings("AI Roadmap", ROOT, 5173)
 
@@ -78,28 +78,28 @@ class RouteHandler(EnterpriseHTTPMixin, SimpleHTTPRequestHandler):
             self.send_json(400, {"error": "Missing task."})
             return
         owner, confidence = local_route(task)
-        api_key = os.environ.get("GEMINI_API_KEY")
+        api_key = os.environ.get("TOGETHER_API_KEY")
         if api_key:
             descriptions = {item["id"]: item["why"] for item in OWNERS}
             payload = {
-                "model": os.environ.get("GEMINI_MODEL") or "gemini-3.1-flash-lite",
+                "model": os.environ.get("TOGETHER_MODEL") or "MiniMaxAI/MiniMax-M3.1-Flash",
                 "messages": [
                     {"role": "system", "content": "Return only the owner ID from " + json.dumps(descriptions)},
                     {"role": "user", "content": task},
                 ],
             }
-            request = Request(GEMINI_URL, data=json.dumps(payload).encode(), headers={
-                "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
+            request = Request(TOGETHER_URL, data=json.dumps(payload).encode(), headers={
+                "User-Agent": "ai-roadmap/1.0", "Authorization": f"Bearer {api_key}", "Content-Type": "application/json",
             })
             try:
                 with urlopen(request, timeout=15) as response:
-                    selection = json.load(response)["choices"][0]["message"]["content"].strip()
+                    selection = json.load(response)["choices"][0]["message"]["content"].strip().lower()
                 for item in OWNERS:
                     if item["id"] == selection:
                         owner, confidence = item, "Medium"
                         break
             except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
-                pass  # Keep the deterministic result when Gemini is unavailable.
+                pass  # Keep the deterministic result when Together AI is unavailable.
         result = {
             "tool": owner["id"], "category": owner["category"], "priority": owner["priority"],
             "confidence": confidence, "why": owner["why"], "playbook": owner["note"],

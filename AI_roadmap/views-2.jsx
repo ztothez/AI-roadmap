@@ -255,7 +255,7 @@ function Plan() {
           <ul>
             <li><strong>Frontend:</strong> React + Vite, Zustand for state, Tailwind or vanilla CSS tokens.</li>
             <li><strong>Backend:</strong> a thin <code>FastAPI</code> service or <code>Next.js</code> route handlers — minimal.</li>
-            <li><strong>LLM layer:</strong> Gemini API for routing reasoning; embeddings for semantic match against rules.</li>
+            <li><strong>LLM layer:</strong> Together AI API for routing reasoning; embeddings for semantic match against rules.</li>
             <li><strong>Storage:</strong> SQLite (rules, usage log) + a vector index (e.g. <code>sqlite-vss</code> or <code>chromadb</code>).</li>
           </ul>
         </div>
@@ -266,7 +266,7 @@ function Plan() {
           <ul>
             <li><strong>1.</strong> Embed the user's task description.</li>
             <li><strong>2.</strong> Pull top-k closest existing rules from the vector index.</li>
-            <li><strong>3.</strong> Hand those rules + the task to Gemini with a strict JSON schema.</li>
+            <li><strong>3.</strong> Hand those rules + the task to Together AI with a strict JSON schema.</li>
             <li><strong>4.</strong> Persist the (task, recommendation, accepted/overridden) triple — that's the training data for rule refinement.</li>
           </ul>
         </div>
@@ -314,7 +314,7 @@ function Plan() {
         <div className="timeline-row">
           <div className="timeline-week">Week 2</div>
           <div className="timeline-title">Routing engine v1</div>
-          <div className="timeline-detail">Gemini API wired up. Embeddings for rule matching. Wizard view returns real recommendations with confidence + closest rule.</div>
+          <div className="timeline-detail">Together AI API wired up. Embeddings for rule matching. Wizard view returns real recommendations with confidence + closest rule.</div>
         </div>
         <div className="timeline-row">
           <div className="timeline-week">Week 3</div>
@@ -386,7 +386,7 @@ function Settings({ tweaks, setTweaks, theme, setTheme }) {
           <span className="panel-eyebrow">v0.1</span>
         </div>
         <div style={{ padding: 22, fontFamily: 'var(--f-display)', fontSize: 17, lineHeight: 1.5, color: 'var(--ink-2)' }}>
-          The wizard uses the team's ownership rules locally or asks Gemini to select an active owner.
+          The wizard uses the team's ownership rules locally or asks Together AI to select an active owner.
         </div>
       </div>
     </>

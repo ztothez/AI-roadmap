@@ -35,7 +35,7 @@ Open `http://localhost:5173/Route.html`.
 
 Both servers route locally without an API key. The browser UI loads React and Babel from a CDN on first use.
 
-For optional Gemini routing, set `GEMINI_API_KEY` in the server environment or in an ignored `AI_roadmap/.env` file. Override the default `gemini-3.1-flash-lite` model with `GEMINI_MODEL`. If Gemini fails or returns an unknown owner, the server uses its local rules.
+For optional Together AI routing, set `TOGETHER_API_KEY` in the server environment or in an ignored `AI_roadmap/.env` file. Override the default `MiniMaxAI/MiniMax-M3.1-Flash` model with `TOGETHER_MODEL`. If Together AI fails or returns an unknown owner, the server uses its local rules.
 
 ## Enterprise Runtime
 

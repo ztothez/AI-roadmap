@@ -13,7 +13,7 @@ const APP_NAME = 'AI Roadmap';
 const APP_ENV = process.env.APP_ENV || 'development';
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 5173);
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+const TOGETHER_MODEL = process.env.TOGETHER_MODEL || 'MiniMaxAI/MiniMax-M3.1-Flash';
 const owners = JSON.parse(readFileSync(join(ROOT, 'owners.json'), 'utf8')).filter(owner => owner.category);
 const MAX_BODY_BYTES = Number(process.env.MAX_BODY_MB || 25) * 1024 * 1024;
 const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || `127.0.0.1,localhost,${HOST}`)
@@ -135,18 +135,19 @@ async function handleRoute(req, res) {
     return;
   }
   let { owner, confidence } = localRoute(task);
-  if (process.env.GEMINI_API_KEY) {
+  if (process.env.TOGETHER_API_KEY) {
     const descriptions = Object.fromEntries(owners.map(item => [item.id, item.why]));
     try {
-      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+      const response = await fetch('https://api.together.ai/v1/chat/completions', {
         method: 'POST',
         signal: AbortSignal.timeout(15000),
         headers: {
-          Authorization: `Bearer ${process.env.GEMINI_API_KEY}`,
+          'User-Agent': 'ai-roadmap/1.0',
+          Authorization: `Bearer ${process.env.TOGETHER_API_KEY}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: GEMINI_MODEL,
+          model: TOGETHER_MODEL,
           messages: [
             { role: 'system', content: 'Return only the owner ID from ' + JSON.stringify(descriptions) },
             { role: 'user', content: task },
@@ -155,7 +156,7 @@ async function handleRoute(req, res) {
       });
       if (response.ok) {
         const data = await response.json();
-        const selection = data.choices?.[0]?.message?.content?.trim();
+        const selection = data.choices?.[0]?.message?.content?.trim().toLowerCase();
         const match = owners.find(item => item.id === selection);
         if (match) {
           owner = match;
@@ -163,7 +164,7 @@ async function handleRoute(req, res) {
         }
       }
     } catch {
-      // Keep the deterministic result when Gemini is unavailable.
+      // Keep the deterministic result when Together AI is unavailable.
     }
   }
   const result = {
