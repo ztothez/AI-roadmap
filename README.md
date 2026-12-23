@@ -1,6 +1,18 @@
 # AI Roadmap
 
-Local-first AI routing roadmap app. It serves a browser UI and a route proxy that can call Cursor's chat completion API when configured, while keeping a deterministic local routing fallback for offline or API-error cases.
+Route a task to one owner using Roosa’s AI Team Ownership rules.
+
+| Owner | Role | Responsibility |
+| --- | --- | --- |
+| Codex | Lead Developer | Build features, debug code, write tests, commit changes, and verify claims against local files. |
+| Claude Code | Code Reviewer & Backup Dev | Review diffs, run tests, and check regressions, security, and production readiness. |
+| Antigravity | Scrum Master, Release & Vault Manager | Maintain Jira, Confluence and SecondBrain, check the running frontend, and manage releases. |
+| Claude (chat) | Architect, Study Guide & Career Master | Own architecture, planning, study guidance, second opinions and the master Career Doc. |
+| Kip | Job Watch & Application Drafts | Track jobs and deadlines and draft applications. |
+| Gemini | Multimodal & Long-Context Researcher | Analyze large PDFs, decks, video and audio, and create visual mockups. |
+| Cursor | Inactive / Bench | Spare editor with no default ownership. |
+
+Codex builds and commits. Claude Code reviews the diff, runs tests and returns findings to Codex. After Roosa approves, Antigravity deploys to cPanel and updates Jira. Kip leaves application submission to Roosa and never edits code. Gemini research can use the web app, AI Studio or NotebookLM.
 
 ## Run
 
@@ -21,17 +33,9 @@ Open `http://localhost:5173/Route.html`.
 
 ## Configuration
 
-Copy `.env.example` into `AI_roadmap/.env` for local configuration.
+Both servers route locally without an API key. The browser UI loads React and Babel from a CDN on first use.
 
-Common settings:
-
-- `CURSOR_API_KEY`: enables remote route completion
-- `CURSOR_MODEL`: defaults to `claude-4-sonnet`
-- `APP_ENV`: set to `production` for production validation
-- `ALLOWED_HOSTS`: comma-separated host allowlist
-- `APP_BASIC_AUTH_USERNAME` and `APP_BASIC_AUTH_PASSWORD`: enable Basic auth
-
-If `CURSOR_API_KEY` is missing or the remote call fails, the app can still use its local routing fallback when the UI sends route rows.
+For optional Gemini routing, set `GEMINI_API_KEY` in the server environment or in an ignored `AI_roadmap/.env` file. Override the default `gemini-3.1-flash-lite` model with `GEMINI_MODEL`. If Gemini fails or returns an unknown owner, the server uses its local rules.
 
 ## Enterprise Runtime
 

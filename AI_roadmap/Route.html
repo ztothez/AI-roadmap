@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
   <title>Route — Roosa's AI Routing System</title>
   <link rel="stylesheet" href="styles.css" />
   <style>
@@ -79,7 +80,10 @@
       );
     }
 
-    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    fetch('owners.json').then(response => response.json()).then(owners => {
+      loadOwners(owners);
+      ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    }).catch(() => { document.getElementById('root').textContent = 'Could not load team ownership. Reload to try again.'; });
   </script>
 </body>
 </html>

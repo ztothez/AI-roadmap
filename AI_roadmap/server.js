@@ -13,7 +13,8 @@ const APP_NAME = 'AI Roadmap';
 const APP_ENV = process.env.APP_ENV || 'development';
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 5173);
-const CURSOR_MODEL = process.env.CURSOR_MODEL || 'claude-4-sonnet';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite';
+const owners = JSON.parse(readFileSync(join(ROOT, 'owners.json'), 'utf8')).filter(owner => owner.category);
 const MAX_BODY_BYTES = Number(process.env.MAX_BODY_MB || 25) * 1024 * 1024;
 const ALLOWED_HOSTS = (process.env.ALLOWED_HOSTS || `127.0.0.1,localhost,${HOST}`)
   .split(',')
@@ -128,59 +129,48 @@ function loadEnvFile() {
 
 async function handleRoute(req, res) {
   const body = await readJsonBody(req);
-  const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
-  const task = typeof body?.task === 'string' ? body.task.trim() : '';
-  const rows = Array.isArray(body?.rows) ? body.rows : [];
-  const categories = Array.isArray(body?.categories) ? body.categories : [];
-
-  if (!prompt) {
-    sendJson(res, 400, { error: 'Missing prompt.' });
+  const task = body?.task || body?.prompt;
+  if (typeof task !== 'string' || !task.trim()) {
+    sendJson(res, 400, { error: 'Missing task.' });
     return;
   }
-
-  if (!process.env.CURSOR_API_KEY) {
-    sendJson(res, 500, { error: 'CURSOR_API_KEY is not configured.' });
-    return;
-  }
-
-  try {
-    const response = await fetch('https://api.cursor.com/v0/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.CURSOR_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: CURSOR_MODEL,
-        messages: [{ role: 'user', content: prompt }],
-        max_tokens: 1024,
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      if (rows.length) {
-        sendJson(res, 200, { text: JSON.stringify(localRoute(task || prompt, rows, categories)) });
-        return;
-      }
-
-      sendJson(res, response.status, {
-        error: cursorErrorMessage(data),
+  let { owner, confidence } = localRoute(task);
+  if (process.env.GEMINI_API_KEY) {
+    const descriptions = Object.fromEntries(owners.map(item => [item.id, item.why]));
+    try {
+      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: {
+          Authorization: `Bearer ${process.env.GEMINI_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: GEMINI_MODEL,
+          messages: [
+            { role: 'system', content: 'Return only the owner ID from ' + JSON.stringify(descriptions) },
+            { role: 'user', content: task },
+          ],
+        }),
       });
-      return;
+      if (response.ok) {
+        const data = await response.json();
+        const selection = data.choices?.[0]?.message?.content?.trim();
+        const match = owners.find(item => item.id === selection);
+        if (match) {
+          owner = match;
+          confidence = 'Medium';
+        }
+      }
+    } catch {
+      // Keep the deterministic result when Gemini is unavailable.
     }
-
-    const text = data?.choices?.[0]?.message?.content || data?.choices?.[0]?.text || '';
-    sendJson(res, 200, { text: text || JSON.stringify(localRoute(task || prompt, rows, categories)) });
-  } catch (error) {
-    if (rows.length) {
-      sendJson(res, 200, { text: JSON.stringify(localRoute(task || prompt, rows, categories)) });
-      return;
-    }
-
-    sendJson(res, 500, { error: error.message || 'Route proxy failed.' });
   }
+  const result = {
+    tool: owner.id, category: owner.category, priority: owner.priority,
+    confidence, why: owner.why, playbook: owner.note, closest_route: owner.role,
+  };
+  sendJson(res, 200, { text: JSON.stringify(result) });
 }
 
 async function serveStatic(req, res) {
@@ -188,7 +178,7 @@ async function serveStatic(req, res) {
   const requestedPath = url.pathname === '/' ? '/Route.html' : decodeURIComponent(url.pathname);
   const filePath = resolve(ROOT, `.${requestedPath}`);
 
-  if (!filePath.startsWith(ROOT)) {
+  if (!filePath.startsWith(ROOT) || requestedPath.split('/').some(part => part.startsWith('.'))) {
     sendJson(res, 403, { error: 'Forbidden.' });
     return;
   }
@@ -350,122 +340,20 @@ function cryptoRandomId() {
   return crypto.randomUUID ? crypto.randomUUID().replaceAll('-', '') : Math.random().toString(36).slice(2);
 }
 
-function cursorErrorMessage(data) {
-  if (typeof data === 'string') return data;
-  if (typeof data?.error === 'string') return data.error;
-  return data?.error?.message || data?.message || 'Cursor API request failed.';
-}
-
-function localRoute(task, rows, categories) {
-  const categoryTitles = {
-    arch: 'Architecture & Systems Thinking',
-    writing: 'Writing & Career Documents',
-    sec: 'Security Analysis & Research',
-    code: 'Active Coding & Debugging',
-    life: 'General Life & Quick Tasks',
-  };
-
-  for (const category of categories) {
-    if (category?.id && category?.title) categoryTitles[category.id] = category.title;
-  }
-
-  const taskTokens = tokenize(task);
-  let best = rows[0] || {
-    tool: 'either',
-    cat: 'life',
-    priority: 'Low',
-    why: 'No close routing rule was available.',
-    task: 'Quick factual questions',
-  };
-  let bestScore = -1;
-
-  for (const row of rows) {
-    if (!row || typeof row !== 'object') continue;
-
-    const haystack = ['task', 'why', 'note', 'tool', 'cat'].map(key => String(row[key] || '')).join(' ');
-    const rowTokens = tokenize(haystack);
-    let score = [...taskTokens].filter(token => rowTokens.has(token)).length;
-
-    const rowTask = String(row.task || '').toLowerCase();
-    const taskLower = task.toLowerCase();
-    if (rowTask && taskLower.includes(rowTask)) score += 8;
-    if (String(row.tool || '').toLowerCase() && taskLower.includes(String(row.tool).toLowerCase())) score += 2;
-
+function localRoute(task) {
+  const normalized = ' ' + (task.toLowerCase().match(/[a-z0-9]+/g) || []).join(' ') + ' ';
+  let owner = owners.find(item => item.id === 'claude');
+  let bestScore = 0;
+  for (const item of owners) {
+    const terms = [...item.keywords, item.id.replaceAll('-', ' ')];
+    let score = 0;
+    for (const term of terms) {
+      if (normalized.includes(` ${term} `)) score += term.split(' ').length ** 2;
+    }
     if (score > bestScore) {
-      best = row;
+      owner = item;
       bestScore = score;
     }
   }
-
-  const mode = recommendMode(task, best);
-
-  return {
-    tool: best.tool || 'either',
-    mode: mode.id,
-    mode_label: mode.label,
-    mode_reason: mode.reason,
-    category: categoryTitles[best.cat] || best.cat || 'General Life & Quick Tasks',
-    priority: best.priority || 'Low',
-    confidence: bestScore >= 3 ? 'High' : bestScore >= 1 ? 'Medium' : 'Low',
-    why: best.why || 'This is the closest matching route in the local routing table.',
-    playbook: best.note || `Use ${best.tool || 'the recommended tool'} for this task and keep the routing table open for context.`,
-    closest_route: best.task || 'Quick factual questions',
-  };
-}
-
-function recommendMode(task, row) {
-  const text = `${task} ${row.task || ''} ${row.why || ''} ${row.note || ''}`.toLowerCase();
-  if (row.tool === 'gpt') {
-    return {
-      id: 'gpt-default',
-      label: 'GPT Default',
-      reason: 'Use your normal ChatGPT model/context for quick life, Linux, study, and personal-history tasks.',
-    };
-  }
-
-  if (row.tool === 'cursor') {
-    return {
-      id: 'cursor-agent',
-      label: 'Cursor Agent',
-      reason: 'Use Cursor Agent/Composer inside the codebase so it can edit files, run commands, and see project context.',
-    };
-  }
-
-  if (row.tool === 'either') {
-    return {
-      id: 'either-default',
-      label: 'Either default',
-      reason: 'This task is low-stakes enough that whichever assistant is already open is fine.',
-    };
-  }
-
-  const opusTerms = ['architecture', 'system', 'systems', 'rag', 'pipeline', 'thesis', 'methodology', 'research', 'forensics', 'veracrypt', 'multi-step', 'hard reasoning', 'complex', 'design'];
-  const haikuTerms = ['quick', 'short', 'format', 'formatting', 'grammar', 'translation', 'translate', 'message', 'email', 'factual', 'small', 'simple'];
-
-  if (opusTerms.some(term => text.includes(term)) || row.cat === 'arch') {
-    return {
-      id: 'claude-opus',
-      label: 'Opus',
-      reason: 'Use Opus when the task needs deep thinking: architecture, research, hard reasoning, or multi-step planning.',
-    };
-  }
-
-  if (row.priority === 'Low' || (row.cat === 'life' && haikuTerms.some(term => text.includes(term)))) {
-    return {
-      id: 'claude-haiku',
-      label: 'Haiku',
-      reason: 'Use Haiku for quick, low-risk work like formatting, short answers, small edits, or simple messages.',
-    };
-  }
-
-  return {
-    id: 'claude-sonnet',
-    label: 'Sonnet',
-    reason: 'Use Sonnet for real work: writing, analysis, medium-complexity code, and practical research.',
-  };
-}
-
-function tokenize(text) {
-  const stopwords = new Set(['a', 'an', 'and', 'are', 'for', 'in', 'is', 'it', 'my', 'of', 'or', 'the', 'this', 'to', 'with', 'your', 'i', 'need', 'task']);
-  return new Set(String(text).toLowerCase().match(/[a-z0-9]+/g)?.filter(token => !stopwords.has(token) && token.length > 1) || []);
+  return { owner, confidence: bestScore >= 2 ? 'High' : bestScore ? 'Medium' : 'Low' };
 }

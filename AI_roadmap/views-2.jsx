@@ -4,50 +4,24 @@ const { useState: useStateV2, useMemo: useMemoV2, useRef: useRefV2 } = React;
 /* ============= WIZARD ============= */
 function Wizard() {
   const tools = window.TOOLS;
-  const rows = window.ROWS;
-  const cats = window.CATEGORIES;
   const [input, setInput] = useStateV2('');
   const [loading, setLoading] = useStateV2(false);
   const [result, setResult] = useStateV2(null);
   const [error, setError] = useStateV2(null);
 
   const examples = [
-    'Writing a cover letter in Finnish for a SOC analyst role',
-    'Debug a Python error in my MCP server',
-    'Design a RAG pipeline for AI-Insight-Engine',
-    'Quick Linux fix — laptop won\'t sleep on lid close',
-    'Write the methodology chapter of my thesis',
-    'Refactor a TypeScript component across multiple files',
+    'Debug a Python error', 'Review the diff and run tests', 'Deploy to cPanel',
+    'Update my master Career Doc', 'Draft a cover letter', 'Summarize a slide deck'
   ];
 
   async function ask(text) {
     if (!text.trim()) return;
     setLoading(true); setError(null); setResult(null);
-    const corpus = rows.map(r => `- "${r.task}" → ${tools[r.tool].name} (${r.priority}). Why: ${r.why}`).join('\n');
-    const prompt = `You are Roosa's personal AI Routing Assistant. Decide which tool to recommend for the task below, drawing only on these routing rules:
-
-${corpus}
-
-User's task: "${text}"
-
-Respond with JSON ONLY in this exact shape (no prose, no code fence):
-{
-  "tool": "claude" | "gpt" | "cursor" | "either",
-  "mode": "<tool-specific model/mode id, e.g. claude-sonnet, gpt-default, cursor-agent>",
-  "mode_label": "<tool-specific model/mode name. For Claude only, use Haiku/Sonnet/Opus.>",
-  "mode_reason": "<why this model or mode fits the chosen tool>",
-  "category": one of: ${cats.map(c => `"${c.title}"`).join(' | ')},
-  "priority": "High" | "Medium" | "Low",
-  "confidence": "High" | "Medium" | "Low",
-  "why": "<one tight sentence about why this tool — reference the actual reason from the rules>",
-  "playbook": "<one practical sentence on how to use it for this task>",
-  "closest_route": "<the closest matching task name from the routing rules>"
-}`;
     try {
       const response = await fetch('/route', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt, task: text, rows, categories: cats }),
+        body: JSON.stringify({ task: text }),
       });
       const data = await response.json();
 
@@ -74,7 +48,7 @@ Respond with JSON ONLY in this exact shape (no prose, no code fence):
           <h1 className="page-title">Tell me what <em>you're doing.</em></h1>
         </div>
         <div className="page-meta">
-          <span>POWERED BY <strong>CURSOR API</strong></span>
+          <span><strong>Team ownership</strong></span>
         </div>
       </div>
 
@@ -138,7 +112,7 @@ Respond with JSON ONLY in this exact shape (no prose, no code fence):
               <div className="wiz-rec-why">{result.why}</div>
               <div style={{ fontSize: 13, color: 'var(--ink-2)', lineHeight: 1.55, padding: '8px 12px', background: 'var(--bg-2)', borderLeft: '2px solid var(--ink-1)' }}>
                 <strong style={{ fontFamily: 'var(--f-mono)', fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-3)', display: 'block', marginBottom: 4 }}>Playbook</strong>
-                {result.playbook}
+                {result.playbook}<p>{window.DEV_FLOW}</p>
               </div>
               <div className="wiz-rec-meta">
                 <div><span className="k">Category</span><span className="v">{result.category}</span></div>
@@ -221,7 +195,7 @@ function Insights() {
       <div className="panel">
         <div className="panel-head">
           <h3 className="panel-title">Per-category dominant tool</h3>
-          <span className="panel-eyebrow">5 categories</span>
+          <span className="panel-eyebrow">{cats.length} categories</span>
         </div>
         <div className="bars">
           {byCat.map(c => (
@@ -281,7 +255,7 @@ function Plan() {
           <ul>
             <li><strong>Frontend:</strong> React + Vite, Zustand for state, Tailwind or vanilla CSS tokens.</li>
             <li><strong>Backend:</strong> a thin <code>FastAPI</code> service or <code>Next.js</code> route handlers — minimal.</li>
-            <li><strong>LLM layer:</strong> Claude via Anthropic SDK for routing reasoning; embeddings for semantic match against rules.</li>
+            <li><strong>LLM layer:</strong> Gemini API for routing reasoning; embeddings for semantic match against rules.</li>
             <li><strong>Storage:</strong> SQLite (rules, usage log) + a vector index (e.g. <code>sqlite-vss</code> or <code>chromadb</code>).</li>
           </ul>
         </div>
@@ -292,7 +266,7 @@ function Plan() {
           <ul>
             <li><strong>1.</strong> Embed the user's task description.</li>
             <li><strong>2.</strong> Pull top-k closest existing rules from the vector index.</li>
-            <li><strong>3.</strong> Hand those rules + the task to Claude with a strict JSON schema.</li>
+            <li><strong>3.</strong> Hand those rules + the task to Gemini with a strict JSON schema.</li>
             <li><strong>4.</strong> Persist the (task, recommendation, accepted/overridden) triple — that's the training data for rule refinement.</li>
           </ul>
         </div>
@@ -304,7 +278,7 @@ function Plan() {
             <li><strong>Dashboard</strong> — at-a-glance tool split, principles, recent routes.</li>
             <li><strong>Routing Table</strong> — the full ruleset; inline edit; add new rule.</li>
             <li><strong>Ask Router</strong> — the wizard, with accept / override / "remember this" actions.</li>
-            <li><strong>Insights</strong> — distribution, drift, suggestions ("you're routing X to Cursor lately, want to add a rule?").</li>
+            <li><strong>Insights</strong> — distribution, drift, suggestions ("you're routing X to Codex lately, want to add a rule?").</li>
             <li><strong>Settings</strong> — API keys, hotkey, rule import/export (JSON).</li>
           </ul>
         </div>
@@ -326,7 +300,7 @@ function Plan() {
           <ul>
             <li><strong>Global hotkey</strong> (⌘⇧R) — popover from anywhere; type, get a route, copy task into the recommended app.</li>
             <li><strong>CLI</strong> — <code>route "fix mcp server bug"</code> for terminal-first flows.</li>
-            <li><strong>Browser extension</strong> (later) — detects you opened claude.ai/chatgpt.com and confirms the routing was right.</li>
+            <li><strong>Browser extension</strong> (later) — detects you opened an assistant and confirms the routing was right.</li>
           </ul>
         </div>
       </div>
@@ -335,12 +309,12 @@ function Plan() {
         <div className="timeline-row">
           <div className="timeline-week">Week 1</div>
           <div className="timeline-title">Skeleton + ruleset import</div>
-          <div className="timeline-detail">Vite + React app, SQLite, import the 23 rules from this PDF as seed data. Routing Table view fully working (read-only).</div>
+          <div className="timeline-detail">Vite + React app, SQLite, use the ownership catalog as seed data. Routing Table view fully working (read-only).</div>
         </div>
         <div className="timeline-row">
           <div className="timeline-week">Week 2</div>
           <div className="timeline-title">Routing engine v1</div>
-          <div className="timeline-detail">Anthropic SDK wired up. Embeddings for rule matching. Wizard view returns real recommendations with confidence + closest rule.</div>
+          <div className="timeline-detail">Gemini API wired up. Embeddings for rule matching. Wizard view returns real recommendations with confidence + closest rule.</div>
         </div>
         <div className="timeline-row">
           <div className="timeline-week">Week 3</div>
@@ -412,7 +386,7 @@ function Settings({ tweaks, setTweaks, theme, setTheme }) {
           <span className="panel-eyebrow">v0.1</span>
         </div>
         <div style={{ padding: 22, fontFamily: 'var(--f-display)', fontSize: 17, lineHeight: 1.5, color: 'var(--ink-2)' }}>
-          This is a designed front-end for Roosa's AI routing plan — a faithful translation of the original PDF into a working interface. All 23 routing rules are real. The wizard calls a local Cursor API proxy. The Build Plan tab outlines what it would take to ship this as an actual product.
+          The wizard uses the team's ownership rules locally or asks Gemini to select an active owner.
         </div>
       </div>
     </>

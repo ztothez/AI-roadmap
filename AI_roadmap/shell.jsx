@@ -85,8 +85,8 @@ function Sidebar({ view, setView }) {
       </div>
 
       <div className="sidebar-foot">
-        <span>23 RULES</span>
-        <span>UPDATED · APR 26</span>
+        <span>{window.ROWS.length} RULES</span>
+        <span>TEAM OWNERSHIP</span>
       </div>
     </aside>
   );
